@@ -1,0 +1,126 @@
+{
+  "chainId": 44005,
+  "txs": {
+    "deploy MLDSAKeyStore": {
+      "hash": "0x8959ce12ab547d259d6b8300996706f4ce0a0c30ecc9f20c67277b134a74f4b6",
+      "gasUsed": "2476558",
+      "blockNumber": "5213980"
+    },
+    "registerKey": {
+      "hash": "0xcc1a921715fccd85ce4d3dc6c1f49bfce8880e3c3d39a062d1b555e782d34480",
+      "gasUsed": "399104",
+      "blockNumber": "5213986"
+    },
+    "expandRow 0": {
+      "hash": "0x56fde22151d19b4dc70a4acfcdce1d5c7a5a06994b6d591c5bc423bf42980051",
+      "gasUsed": "3906638",
+      "blockNumber": "5213988"
+    },
+    "expandRow 1": {
+      "hash": "0xffbb6be8fecb73e64be6b3ce3b2394ee44a273386dfd365fe2b384d38088649c",
+      "gasUsed": "3906936",
+      "blockNumber": "5213990"
+    },
+    "expandRow 2": {
+      "hash": "0x62750711bf93900d9519b392613cefc9ca1bf3979abac469a86bc0f2f29b18c0",
+      "gasUsed": "3906793",
+      "blockNumber": "5213992"
+    },
+    "expandRow 3": {
+      "hash": "0x8a59ca69e3b4e4ff0a22d6dcf2a8616cdaecb47b020f843141692e9792e97da8",
+      "gasUsed": "5103642",
+      "blockNumber": "5213997"
+    },
+    "deploy AgentSpendVault": {
+      "hash": "0x99c609d62f7dc26b1c10ba749554f21a65a08beaf49b7cfb11b5aac4dbd3e4ba",
+      "gasUsed": "1065313",
+      "blockNumber": "5213999"
+    },
+    "deploy MLDSAPrecompileShim": {
+      "hash": "0x7ef2981217c10921dfa31c6657042ba2246e4c58559738985a8c0bff0b17bb2b",
+      "gasUsed": "1865490",
+      "blockNumber": "5214001"
+    },
+    "gas for agent": {
+      "hash": "0x1d5e8e7d67fd0f08483c0ed84886d036a494d229d6871d817763093fe52aea8b",
+      "gasUsed": "21000",
+      "blockNumber": "5214004"
+    },
+    "fund vault": {
+      "hash": "0x04a7f3991b15eff9abf56c03a06e150af3bad5541e9dfd856bbcc8d44bedc32d",
+      "gasUsed": "57583",
+      "blockNumber": "5214090"
+    }
+  },
+  "keyStore": "0x44f5597c0a0aa0d9a7636be97039948d03f76065",
+  "owner": {
+    "keyId": "0x8a05f6762eb803d09bbfd231280be24a67820799269382747bff664643b4c42d",
+    "keySource": "qID deriveAuthKey(masterSeed, { index: 44005 })",
+    "algorithm": "ML-DSA-44 (FIPS 204)",
+    "publicKeyBytes": 1312
+  },
+  "vault": "0x864376b349853a76b2b98662bb0caaa5120829f7",
+  "shim": "0x57f903be6f3f8515271033a59d78d199c2f8b027",
+  "agent": "0xA2F21Ce7650D0703E5fD166fD680a3Fec02f4527",
+  "payee": "0xF79A0c5e84Cecb2D24d7da312C176A806302Bd3c",
+  "token": "0x456569838f1d43009A91ebA4263147Afd7233483",
+  "demo": {
+    "startedAt": "2026-12-08T17:28:52.975Z",
+    "steps": [
+      {
+        "name": "activate grant (ML-DSA-44 verified on-chain)",
+        "tx": "0xf329cb428b3bd6a12aef6153d15a27c3fa18f33a59d11832dc19e26d415cdd65",
+        "ok": true,
+        "reason": null,
+        "plain": "",
+        "gasUsed": "5210640"
+      },
+      {
+        "name": "PASS: agent pays 1 tUSD8 for the forecast",
+        "tx": "0x1b72e1d569f060fdd8f0affda3cda09ae9d9c6e162fac57ea3f3e7806f9ad352",
+        "ok": true,
+        "reason": null,
+        "plain": "",
+        "gasUsed": "97087",
+        "http": 200
+      },
+      {
+        "name": "OVER LIMIT: 1.5 tUSD8 with 1 left, refused",
+        "tx": "0xc3fd9be7b3dc2b15454280f2f7873c972b117e6727a57f3323cf44918b9a00fa",
+        "ok": false,
+        "reason": "ExceedsLimit(1500000, 1000000)",
+        "plain": "This payment would go over what is left of the limit.",
+        "gasUsed": "33568",
+        "http": 402
+      },
+      {
+        "name": "FORGED: edited limit + reused signature, refused",
+        "tx": "0x317b853bdcad0c1e968dabcd71aaa931674f29f232e037015c7ffdbeb7fad59e",
+        "ok": false,
+        "reason": "BadPQSignature()",
+        "plain": "The owner did not sign exactly this. Someone changed the grant or the signature.",
+        "gasUsed": "5095682"
+      },
+      {
+        "name": "REVOKE: owner revokes (ML-DSA-44 verified on-chain)",
+        "tx": "0x7a6b39ecc8128d37682b1e8def5688c8b8ac92858446bc242ba522d0d164f1b3",
+        "ok": true,
+        "reason": null,
+        "plain": "",
+        "gasUsed": "4992835"
+      },
+      {
+        "name": "after revoke: agent payment refused",
+        "tx": "0xc2986a7466b7ae6207d3257a4adc0421881d159195c3e70e5f8fd467934e7308",
+        "ok": false,
+        "reason": "GrantIsRevoked()",
+        "plain": "The owner revoked this grant. The agent cannot spend from it any more.",
+        "gasUsed": "26821"
+      }
+    ],
+    "shim": {
+      "valid": true
+    },
+    "finishedAt": "2026-12-08T17:29:16.221Z"
+  }
+}

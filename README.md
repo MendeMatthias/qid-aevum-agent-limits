@@ -294,7 +294,45 @@ On anvil, give the deployer ETH with `anvil_setBalance` and place a token at the
 
 ## Deployments (Aevum testnet, chain 44005)
 
-Filled in from `deployments/aevum-testnet.json` after the testnet run.
+Deployed and run on 2026-12-08. The same data feeds the [dashboard](https://mendematthias.github.io/qid-aevum-agent-limits/) (`docs/deployments.json`).
+
+| Contract | Address |
+|---|---|
+| `MLDSAKeyStore` (ML-DSA verifier, owner key registered) | [`0x44f5597c0a0aa0d9a7636be97039948d03f76065`](https://explorer-test.qday.info/address/0x44f5597c0a0aa0d9a7636be97039948d03f76065) |
+| `AgentSpendVault` | [`0x864376b349853a76b2b98662bb0caaa5120829f7`](https://explorer-test.qday.info/address/0x864376b349853a76b2b98662bb0caaa5120829f7) |
+| `MLDSAPrecompileShim` | [`0x57f903be6f3f8515271033a59d78d199c2f8b027`](https://explorer-test.qday.info/address/0x57f903be6f3f8515271033a59d78d199c2f8b027) |
+| tUSD8 (QDay test stablecoin) | [`0x456569838f1d43009A91ebA4263147Afd7233483`](https://explorer-test.qday.info/address/0x456569838f1d43009A91ebA4263147Afd7233483) |
+| Agent session key | [`0xA2F21Ce7650D0703E5fD166fD680a3Fec02f4527`](https://explorer-test.qday.info/address/0xA2F21Ce7650D0703E5fD166fD680a3Fec02f4527) |
+| Paid API payee | [`0xF79A0c5e84Cecb2D24d7da312C176A806302Bd3c`](https://explorer-test.qday.info/address/0xF79A0c5e84Cecb2D24d7da312C176A806302Bd3c) |
+
+Owner key: ML-DSA-44, keyId `0x8a05f6762eb803d09bbfd231280be24a67820799269382747bff664643b4c42d`, derived with qID `deriveAuthKey(masterSeed, { index: 44005 })`.
+
+### Demo run
+
+| Step | Result | Gas | Transaction |
+|---|---|---|---|
+| activate grant (ML-DSA-44 verified on-chain) | success | 5.21M | [0xf329cb42…](https://explorer-test.qday.info/tx/0xf329cb428b3bd6a12aef6153d15a27c3fa18f33a59d11832dc19e26d415cdd65) |
+| PASS: agent pays 1 tUSD8 for the forecast | success | 0.10M | [0x1b72e1d5…](https://explorer-test.qday.info/tx/0x1b72e1d569f060fdd8f0affda3cda09ae9d9c6e162fac57ea3f3e7806f9ad352) |
+| OVER LIMIT: 1.5 tUSD8 with 1 left, refused | refused: `ExceedsLimit(1500000, 1000000)` | 0.03M | [0xc3fd9be7…](https://explorer-test.qday.info/tx/0xc3fd9be7b3dc2b15454280f2f7873c972b117e6727a57f3323cf44918b9a00fa) |
+| FORGED: edited limit + reused signature, refused | refused: `BadPQSignature()` | 5.10M | [0x317b853b…](https://explorer-test.qday.info/tx/0x317b853bdcad0c1e968dabcd71aaa931674f29f232e037015c7ffdbeb7fad59e) |
+| REVOKE: owner revokes (ML-DSA-44 verified on-chain) | success | 4.99M | [0x7a6b39ec…](https://explorer-test.qday.info/tx/0x7a6b39ecc8128d37682b1e8def5688c8b8ac92858446bc242ba522d0d164f1b3) |
+| after revoke: agent payment refused | refused: `GrantIsRevoked()` | 0.03M | [0xc2986a74…](https://explorer-test.qday.info/tx/0xc2986a7466b7ae6207d3257a4adc0421881d159195c3e70e5f8fd467934e7308) |
+| same grant signature through `MLDSAPrecompileShim` (stateless, QDay precompile format) | valid = true | eth_call | no transaction |
+
+### Setup
+
+| Step | Gas | Transaction |
+|---|---|---|
+| deploy MLDSAKeyStore | 2.48M | [0x8959ce12…](https://explorer-test.qday.info/tx/0x8959ce12ab547d259d6b8300996706f4ce0a0c30ecc9f20c67277b134a74f4b6) |
+| registerKey | 0.40M | [0xcc1a9217…](https://explorer-test.qday.info/tx/0xcc1a921715fccd85ce4d3dc6c1f49bfce8880e3c3d39a062d1b555e782d34480) |
+| expandRow 0 | 3.91M | [0x56fde221…](https://explorer-test.qday.info/tx/0x56fde22151d19b4dc70a4acfcdce1d5c7a5a06994b6d591c5bc423bf42980051) |
+| expandRow 1 | 3.91M | [0xffbb6be8…](https://explorer-test.qday.info/tx/0xffbb6be8fecb73e64be6b3ce3b2394ee44a273386dfd365fe2b384d38088649c) |
+| expandRow 2 | 3.91M | [0x62750711…](https://explorer-test.qday.info/tx/0x62750711bf93900d9519b392613cefc9ca1bf3979abac469a86bc0f2f29b18c0) |
+| expandRow 3 | 5.10M | [0x8a59ca69…](https://explorer-test.qday.info/tx/0x8a59ca69e3b4e4ff0a22d6dcf2a8616cdaecb47b020f843141692e9792e97da8) |
+| deploy AgentSpendVault | 1.07M | [0x99c609d6…](https://explorer-test.qday.info/tx/0x99c609d62f7dc26b1c10ba749554f21a65a08beaf49b7cfb11b5aac4dbd3e4ba) |
+| deploy MLDSAPrecompileShim | 1.87M | [0x7ef29812…](https://explorer-test.qday.info/tx/0x7ef2981217c10921dfa31c6657042ba2246e4c58559738985a8c0bff0b17bb2b) |
+| gas for agent | 0.02M | [0x1d5e8e7d…](https://explorer-test.qday.info/tx/0x1d5e8e7d67fd0f08483c0ed84886d036a494d229d6871d817763093fe52aea8b) |
+| fund vault | 0.06M | [0x04a7f399…](https://explorer-test.qday.info/tx/0x04a7f3991b15eff9abf56c03a06e150af3bad5541e9dfd856bbcc8d44bedc32d) |
 
 ## Built during the challenge
 
