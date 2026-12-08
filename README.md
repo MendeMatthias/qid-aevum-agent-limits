@@ -297,6 +297,8 @@ On anvil, give the deployer ETH with `anvil_setBalance` and place a token at the
 
 Deployed and run on 2026-12-08. The same data feeds the [dashboard](https://mendematthias.github.io/qid-aevum-agent-limits/) (`docs/deployments.json`).
 
+Source code of all three contracts is verified on the QDay explorer (solc 0.8.28, via-IR, 1000 runs).
+
 | Contract | Address |
 |---|---|
 | `MLDSAKeyStore` (ML-DSA verifier, owner key registered) | [`0x44f5597c0a0aa0d9a7636be97039948d03f76065`](https://explorer-test.qday.info/address/0x44f5597c0a0aa0d9a7636be97039948d03f76065) |
