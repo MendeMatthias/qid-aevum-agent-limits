@@ -29,7 +29,7 @@ precompile and post-quantum accounts are planned for Phase 2 and are not live on
    FIPS 204 verifier written in Solidity for this project, whether the owner signed exactly these
    bytes. About **5.2M gas**, once per grant.
 3. **The agent pays per request.** A paid API answers `HTTP 402 Payment Required`; the agent calls
-   `vault.pay(grant, amount, memo)` (about 94k gas, no post-quantum check needed per payment) and
+   `vault.pay(grant, amount, memo)` (about 97k gas on testnet, no post-quantum check needed per payment) and
    retries with the transaction hash. The API checks the `Paid` event on-chain and serves the data.
 4. **The limits hold.** Over the limit, wrong payee, expired, revoked, or a grant the agent edited:
    the contract refuses. The agent's key can only ever pay the named payee, up to what is left.
@@ -192,7 +192,7 @@ Gas, measured with `forge test` (testnet receipts are under Deployments):
 | `verify` with the expanded key | **4.8M** | **6.4M** |
 | stateless verify (`MLDSAPrecompileShim`) | 17.2M | 28.7M |
 | `AgentSpendVault.activate` (grant + verify) | 5.2M | |
-| `AgentSpendVault.pay` | 94k | |
+| `AgentSpendVault.pay` | 94k | 97k on testnet |
 
 Aevum's block gas limit is 30M, so everything fits in one transaction, stateless ML-DSA-65
 included. A Keccak-f[1600] permutation costs about 83k gas (theta, rho, pi and chi fused per plane,

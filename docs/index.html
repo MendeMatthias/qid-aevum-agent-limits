@@ -70,8 +70,8 @@
   <h2>How it works</h2>
   <div class="steps">
     <div class="step"><b>Owner signs a grant</b>agent, payee, limit, expiry, signed with an ML-DSA-44 key derived by qID. 2,420-byte signature.</div>
-    <div class="step"><b>Chain verifies ML-DSA</b>The vault asks MLDSAKeyStore, a FIPS 204 verifier in Solidity. About 5.8M gas, once per grant.</div>
-    <div class="step"><b>Agent pays per request</b>A paid API answers HTTP 402; the agent pays from the vault under its grant (93k gas) and retries with the tx hash.</div>
+    <div class="step"><b>Chain verifies ML-DSA</b>The vault asks MLDSAKeyStore, a FIPS 204 verifier in Solidity. About 5.2M gas, once per grant.</div>
+    <div class="step"><b>Agent pays per request</b>A paid API answers HTTP 402; the agent pays from the vault under its grant (about 97k gas) and retries with the tx hash.</div>
     <div class="step"><b>Limits hold</b>Over the limit, wrong payee, expired, revoked or forged: the contract refuses. A stolen agent key loses at most one grant.</div>
   </div>
 
@@ -134,7 +134,7 @@ async function cards() {
   const act = d.demo?.steps?.find((s) => s.name.startsWith('activate'));
   $('cards').innerHTML = `
     <div class="card"><div class="label">owner key (post-quantum)</div><div class="value">ML-DSA-44</div><div class="sub">keyId ${short(d.owner?.keyId)}<br>${esc(d.owner?.keySource ?? '')}</div></div>
-    <div class="card"><div class="label">on-chain verifier</div><div class="value">${link('address', d.keyStore, 'MLDSAKeyStore')}</div><div class="sub">FIPS 204 in Solidity · one verify ${act ? Number(act.gasUsed).toLocaleString() + ' gas' : 'about 5.8M gas'}</div></div>
+    <div class="card"><div class="label">on-chain verifier</div><div class="value">${link('address', d.keyStore, 'MLDSAKeyStore')}</div><div class="sub">FIPS 204 in Solidity · one verify ${act ? Number(act.gasUsed).toLocaleString() + ' gas' : 'about 5.2M gas'}</div></div>
     <div class="card"><div class="label">agent vault</div><div class="value">${link('address', d.vault, 'AgentSpendVault')}</div><div class="sub">holds ${bal === null ? '(RPC unreachable)' : usd(bal)} · token ${link('address', d.token, 'tUSD8')}</div></div>
     <div class="card"><div class="label">precompile-format shim</div><div class="value">${link('address', d.shim, 'MLDSAPrecompileShim')}</div><div class="sub">abi.encode(pk, msg, sig) to abi.encode(bool)</div></div>`;
 }
