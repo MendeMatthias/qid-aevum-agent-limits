@@ -1,5 +1,11 @@
 qid-aevum-agent-limits
-Copyright (c) 2026 Matthias Mende. MIT License.
+Copyright 2026 Matthias Mende
+
+Licensed under the Apache License, Version 2.0. See the file LICENSE.
+
+This repository was first published on 8 December 2026 under the MIT License (up to commit
+f163dbc). Those copies stay under it. The contracts deployed to the QDay Aevum testnet before this
+change were compiled from those sources.
 
 All Solidity in src/ and all scripts in agent/ and tools/ were written for this project during the
 Aevum Builder Challenge #1 window (16 Nov to 11 Dec 2026), from these public specifications:

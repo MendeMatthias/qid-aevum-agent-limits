@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "license": "MIT",
+  "license": "Apache-2.0",
   "description": "Post-quantum spending limits for AI agents on QDay Aevum: ML-DSA verified on-chain.",
   "scripts": {
     "vectors": "node tools/gen-vectors.mjs",
