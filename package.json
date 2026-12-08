@@ -1,0 +1,18 @@
+{
+  "name": "qid-aevum-agent-limits",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "description": "Post-quantum spending limits for AI agents on QDay Aevum: ML-DSA verified on-chain.",
+  "scripts": {
+    "vectors": "node tools/gen-vectors.mjs",
+    "test:sol": "forge test",
+    "demo": "node agent/demo.mjs"
+  },
+  "dependencies": {
+    "@noble/post-quantum": "0.7.1",
+    "@noble/hashes": "2.4.0",
+    "viem": "^2.40.0"
+  }
+}
