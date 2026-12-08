@@ -216,12 +216,21 @@ forge test        # 20 tests
 
 ## qID
 
-qID is a post-quantum identity and wallet module (ML-DSA, SLH-DSA, ML-KEM) by the same author,
-used here **as a library only**. The deploy and demo scripts load a local qID build when present
-(`QID_BUNDLE`, default `~/repos/qid/dist/qid.bundle.js`) and derive the owner key with
-`deriveAuthKey(masterSeed, { index: 44005 })`, an auth-path key reserved for Aevum. qID's source is
-not part of this repository. Without it, the scripts run the same FIPS 204 KeyGen with noble. The
-contracts accept any standard ML-DSA-44 or ML-DSA-65 public key.
+qID is a post-quantum identity module for BTX by the same author (ML-DSA and SLH-DSA signatures,
+ML-KEM encryption). Its passkey sign-in, qID Login, runs on [login.qid.dev](https://login.qid.dev)
+and on bonuz ID (Beta). It is used here **as a library only**; qID's source is not part of this
+repository.
+
+The deploy and demo scripts load a local qID build when present (`QID_BUNDLE`, default
+`~/repos/qid/dist/qid.bundle.js`) and derive the owner key with
+`deriveAuthKey(masterSeed, { index: 44005 })`: qID's auth-only ML-DSA-44 key, which is never a BTX
+spend leaf. Index 44005 is kept for Aevum. The deployed key was derived with qID 0.4.0, and qID
+0.7.1-dev (8 Dec 2026) derives the same key, keyId `0x8a05…c42d`. Without qID, the scripts run the
+same FIPS 204 KeyGen with noble. The contracts accept any standard ML-DSA-44 or ML-DSA-65 public key.
+
+One gap, said plainly: qID 0.7 makes hash-based keys (SLH-DSA) the default for sign-in, so an
+identity survives if ML-DSA is ever switched off. This entry uses qID's ML-DSA key because ML-DSA is
+what Aevum plans to verify natively. An SLH-DSA verifier on Aevum is not part of this entry.
 
 ## Run it
 
@@ -271,7 +280,7 @@ On anvil, give the deployer ETH with `anvil_setBalance` and place a token at the
 - **Gas.** Activating a grant costs about 5.2M gas because the verification runs in Solidity.
   Payments under a grant are cheap. When QDay ships its ML-DSA precompile, an `IPQVerifier`
   adapter that calls it replaces `MLDSAKeyStore` without changing keys or grants.
-- **Parameter sets.** qID keys are ML-DSA-44; QDay's planned precompile is ML-DSA-65. Both are
+- **Parameter sets.** qID's BTX login and auth keys are ML-DSA-44; QDay's planned precompile is ML-DSA-65. Both are
   supported, chosen by public key length.
 - **Replay.** Grant messages are bound to the chain id and vault address, carry a nonce and a type
   hash; an activated grant cannot be activated again; withdrawals use single-use nonces.
