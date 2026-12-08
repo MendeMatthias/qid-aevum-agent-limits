@@ -107,10 +107,15 @@ const RPC = params.get('rpc') || 'https://rpc-test.qday.info';
 const EXPLORER = 'https://explorer-test.qday.info';
 const client = createPublicClient({ transport: http(RPC, { timeout: 120000 }) });
 const $ = (id) => document.getElementById(id);
-const short = (h) => h ? h.slice(0, 10) + '...' + h.slice(-6) : '';
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+// Values from the RPC (or a ?rpc= endpoint someone picked) are untrusted: only well-formed hex
+// is ever rendered, and everything else is escaped.
+const hex = (h) => (typeof h === 'string' && /^0x[0-9a-fA-F]{40}([0-9a-fA-F]{24})?$/.test(h) ? h : null);
+const short = (h) => (hex(h) ? h.slice(0, 10) + '...' + h.slice(-6) : '?');
 const usd = (v) => (Number(v) / 1e6).toFixed(2) + ' tUSD8';
-const link = (kind, h, text) => `<a href="${EXPLORER}/${kind}/${h}" target="_blank" rel="noopener">${text ?? short(h)}</a>`;
-const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const link = (kind, h, text) => hex(h)
+  ? `<a href="${EXPLORER}/${kind}/${h}" target="_blank" rel="noopener">${esc(text ?? short(h))}</a>`
+  : esc(text ?? '?');
 
 const vaultAbi = parseAbi([
   'function balance() view returns (uint256)',

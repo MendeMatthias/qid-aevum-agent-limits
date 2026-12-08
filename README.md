@@ -1,66 +1,200 @@
-## Foundry
+# qID on Aevum: post-quantum spending limits for AI agents
 
-**Foundry is a blazing fast, portable and modular toolkit for Ethereum application development written in Rust.**
+An AI agent can spend its owner's stablecoins only inside a limit the owner signed with a
+**post-quantum key**. The signature (ML-DSA, NIST FIPS 204) is verified **on-chain, in Solidity,
+on QDay Aevum testnet**. Edit the grant, forge the signature or spend past the limit, and the
+chain refuses.
 
-Foundry consists of:
+- Live dashboard and in-browser check: **https://mendematthias.github.io/qid-aevum-agent-limits/**
+- Contracts on Aevum testnet (chain 44005): see [Deployments](#deployments-aevum-testnet-chain-44005)
+- Built for the Aevum Builder Challenge #1 (QDay, DoraHacks), 16 Nov to 11 Dec 2026
 
-- **Forge**: Ethereum testing framework (like Truffle, Hardhat and DappTools).
-- **Cast**: Swiss army knife for interacting with EVM smart contracts, sending transactions and getting chain data.
-- **Anvil**: Local Ethereum node, akin to Ganache, Hardhat Network.
-- **Chisel**: Fast, utilitarian, and verbose solidity REPL.
+## The problem
 
-## Documentation
+AI agents now pay for things: APIs, data, compute, other agents. Today that means giving the agent
+a wallet key, and a key inside an agent can be stolen, leaked in a log, or talked out of the agent
+by a prompt injection. Whoever holds it can spend everything.
 
-https://book.getfoundry.sh/
+The owner's authority is the part that has to last. Wallets sign with ECDSA, which a large quantum
+computer breaks, and "harvest now, forge later" means every signature published today is future
+attack surface. QDay is building a post-quantum chain for exactly this reason, but its ML-DSA
+precompile and post-quantum accounts are planned for Phase 2 and are not live on the testnet yet.
 
-## Usage
+## What this does
 
-### Build
+1. **The owner signs a grant** with an ML-DSA-44 key: *this agent may pay this payee up to this
+   much until this time.* In our deployment the key is derived by **qID**, a post-quantum identity
+   module (`deriveAuthKey(masterSeed, { index: 44005 })`). The signature is 2,420 bytes.
+2. **The contract verifies ML-DSA on-chain.** `AgentSpendVault.activate` asks `MLDSAKeyStore`, a
+   FIPS 204 verifier written in Solidity for this project, whether the owner signed exactly these
+   bytes. About **5.2M gas**, once per grant.
+3. **The agent pays per request.** A paid API answers `HTTP 402 Payment Required`; the agent calls
+   `vault.pay(grant, amount, memo)` (about 94k gas, no post-quantum check needed per payment) and
+   retries with the transaction hash. The API checks the `Paid` event on-chain and serves the data.
+4. **The limits hold.** Over the limit, wrong payee, expired, revoked, or a grant the agent edited:
+   the contract refuses. The agent's key can only ever pay the named payee, up to what is left.
 
-```shell
-$ forge build
+The owner never needs an ECDSA key in this flow: grants, revocations and withdrawals are all
+ML-DSA signatures checked on-chain, and anyone can relay them.
+
+## Demo scenarios (on Aevum testnet)
+
+`node agent/demo.mjs` runs the full story and sends every refused action as a real transaction, so
+the failures are visible on the explorer, not just in a simulation:
+
+| # | Scenario | Result | Enforced by |
+|---|---|---|---|
+| 1 | Owner signs a 2 tUSD8 grant, agent activates it | success, ML-DSA verified on-chain | `MLDSAKeyStore.verify` |
+| 2 | **Pass**: agent buys a 1 tUSD8 forecast from the paid API | success, HTTP 200 | `AgentSpendVault.pay` |
+| 3 | **Over limit**: agent tries a 1.5 tUSD8 dataset with 1 tUSD8 left | reverts `ExceedsLimit` | `AgentSpendVault.pay` |
+| 4 | **Forged**: agent changes its limit to 500 and reuses the owner's signature | reverts `BadPQSignature` | ML-DSA check on-chain |
+| 5 | Owner revokes with a second ML-DSA signature; agent tries again | revoke succeeds, payment reverts `GrantIsRevoked` | `AgentSpendVault.revoke` |
+| 6 | Same grant signature through the precompile-format shim | `valid = true` | `MLDSAPrecompileShim` (eth_call) |
+
+Transaction links for our run are under [Deployments](#deployments-aevum-testnet-chain-44005).
+
+## Architecture
+
+```
+ owner (human)                        agent (AI, EOA session key)             paid API (payee)
+ qID master seed                             |                                       |
+   | deriveAuthKey(index 44005)              |  GET /v1/forecast                     |
+   v                                         |-------------------------------------->|
+ ML-DSA-44 key --- signs Grant ------------> |  402 {payTo, amount, memo=H(secret)}  |
+ (agent, payee, limit, max, expiry, nonce)   |<--------------------------------------|
+                                             |                                       |
+                      activate(grant, sig)   |                                       |
+  +------------------------------------------v---------------+                       |
+  | AgentSpendVault (holds tUSD8)                            |                       |
+  |   activate: verifier.verify(ownerKeyId, grantBytes, sig) --> MLDSAKeyStore       |
+  |   pay:      agent only, payee only, <= limit, < expiry   |    FIPS 204 in        |
+  |   revoke / withdraw: ML-DSA signed by the owner          |    Solidity           |
+  +---------------------------------+------------------------+                       |
+                                    | Paid(grant, payee, amount, memo)               |
+                                    +--------------- tUSD8 ------------------------->|
+                                             |  GET + X-PAYMENT {txHash, secret}     |
+                                             |-------------------------------------->| checks Paid
+                                             |  200 data                             | event on Aevum
+                                             |<--------------------------------------|
 ```
 
-### Test
+Contracts (`src/`):
 
-```shell
-$ forge test
+| Contract | Role |
+|---|---|
+| `mldsa/MLDSA.sol` | ML-DSA verification (FIPS 204 Algorithms 3 and 8) for ML-DSA-44 and ML-DSA-65: NTT, SampleInBall, ExpandA, UseHint, w1Encode, hint unpacking, norm checks |
+| `mldsa/Shake.sol`, `mldsa/KeccakF1600.sol` | SHAKE128 / SHAKE256 (FIPS 202). The EVM's KECCAK256 opcode uses other padding and a fixed output length, so the permutation is generated Yul (`tools/gen_keccak.py`) |
+| `MLDSAKeyStore.sol` | Registers ML-DSA public keys, expands each once on-chain, verifies against it. Implements `IPQVerifier` |
+| `AgentSpendVault.sol` | Holds tUSD8: grants, payments, revocation, withdrawal |
+| `MLDSAPrecompileShim.sol` | Same call format as QDay's planned ML-DSA precompile: `abi.encode(pk, msg, sig)` in, `abi.encode(bool)` out |
+| `interfaces/IPQVerifier.sol` | The one function the vault needs, so it can move to the real precompile later |
+
+Agent side (`agent/`): `deploy.mjs`, `demo.mjs`, `agent.mjs` (the paying client), `paid-api.mjs`
+(the x402-style API), `lib.mjs` (chain, keys, qID loading). Dashboard: `docs/index.html`.
+
+## On-chain ML-DSA: how, and what it costs
+
+QDay documents an ML-DSA-65 precompile for Phase 2; it is not on the testnet. So this project
+verifies ML-DSA in plain Solidity, written from FIPS 204 during the challenge.
+
+The expensive part of verification is **ExpandA**: rebuilding the public matrix A from a 32-byte
+seed with SHAKE128, about 80 Keccak permutations for ML-DSA-44 and 150 for ML-DSA-65. It depends
+only on the public key, so `MLDSAKeyStore` does it **once per key**: anyone may call
+`expandRow(keyId, r)`, the contract computes row r from the registered key itself (no trusted
+input) and stores A-hat and NTT(t1 * 2^d) as contract bytecode, read back with `EXTCODECOPY`.
+Every later verification skips ExpandA.
+
+Gas, measured with `forge test` (testnet receipts are under Deployments):
+
+| Operation | ML-DSA-44 (qID) | ML-DSA-65 (QDay's choice) |
+|---|---|---|
+| `registerKey` | 0.41M | 0.55M |
+| `expandRow`, per row, one time | 3.9M (4 rows) | 4.8M (6 rows) |
+| `verify` with the expanded key | **4.8M** | **6.4M** |
+| stateless verify (`MLDSAPrecompileShim`) | 17.2M | 28.7M |
+| `AgentSpendVault.activate` (grant + verify) | 5.2M | |
+| `AgentSpendVault.pay` | 94k | |
+
+Aevum's block gas limit is 30M, so everything fits in one transaction, stateless ML-DSA-65
+included. A Keccak-f[1600] permutation costs about 83k gas (theta, rho, pi and chi fused per plane,
+double-buffered, generated by `tools/gen_keccak.py`).
+
+### Correctness
+
+- `test/MLDSA.t.sol`: SHAKE128/256 against FIPS 202 outputs. ML-DSA-44 and ML-DSA-65 signatures
+  made by **@noble/post-quantum** (an independent implementation) verify. Flipped bits in c~, z and
+  the hint, another message, another context and another key are all rejected. Malformed lengths
+  return `false` instead of reverting.
+- `test/KeyStore.t.sol`: expanded-key verification gives the same answers; the shim speaks the
+  documented precompile format.
+- `test/AgentSpendVault.t.sol`: the scenarios above plus replay, wrong agent, expiry, revoke and
+  withdraw, with real ML-DSA signatures produced through `ffi`.
+
+```bash
+forge test        # 20 tests
 ```
 
-### Format
+## qID
 
-```shell
-$ forge fmt
+qID is a post-quantum identity and wallet module (ML-DSA, SLH-DSA, ML-KEM) by the same author,
+used here **as a library only**. The deploy and demo scripts load a local qID build when present
+(`QID_BUNDLE`, default `~/repos/qid/dist/qid.bundle.js`) and derive the owner key with
+`deriveAuthKey(masterSeed, { index: 44005 })`, an auth-path key reserved for Aevum. qID's source is
+not part of this repository. Without it, the scripts run the same FIPS 204 KeyGen with noble. The
+contracts accept any standard ML-DSA-44 or ML-DSA-65 public key.
+
+## Run it
+
+Requirements: Foundry and Node 22 or later.
+
+```bash
+npm install
+forge build && forge test
 ```
 
-### Gas Snapshots
+On Aevum testnet (testnet tokens only; keys are created under `~/.config/qid-aevum/`, mode 0600):
 
-```shell
-$ forge snapshot
+```bash
+node agent/deploy.mjs   # prints the deployer address; fund it at https://faucet.qday.info/en first
+node agent/demo.mjs     # the six scenarios, with explorer links
 ```
 
-### Anvil
+Without a faucet, a local chain that behaves like Aevum (chain id 44005, 30M gas) works:
 
-```shell
-$ anvil
+```bash
+anvil --chain-id 44005 --gas-limit 30000000 --port 8601
+AEVUM_RPC=http://127.0.0.1:8601 QID_AEVUM_KEYS=/tmp/qid-aevum-keys DEPLOYMENTS_FILE=/tmp/deploy.json node agent/deploy.mjs
 ```
 
-### Deploy
+On anvil, give the deployer ETH with `anvil_setBalance` and place a token at the tUSD8 address with
+`anvil_setCode` (the `TestUSD` contract from the tests works). If your DNS cannot resolve
+`rpc-test.qday.info`, `node tools/rpc-proxy.mjs` forwards `http://127.0.0.1:8545` to it via 1.1.1.1.
 
-```shell
-$ forge script script/Counter.s.sol:CounterScript --rpc-url <your_rpc_url> --private-key <your_private_key>
-```
+## Security notes and honest limits
 
-### Cast
+- **Testnet prototype, not audited.** The ML-DSA verifier is checked against an independent
+  implementation, but no third party has reviewed it. Do not hold real value with it.
+- **The agent key is ECDSA.** It is a session key with a hard cap: the worst case is losing what is
+  left of one grant. The owner's authority (grant, revoke, withdraw) is post-quantum.
+- **Gas.** Activating a grant costs about 5.2M gas because the verification runs in Solidity.
+  Payments under a grant are cheap. When QDay ships its ML-DSA precompile, an `IPQVerifier`
+  adapter that calls it replaces `MLDSAKeyStore` without changing keys or grants.
+- **Parameter sets.** qID keys are ML-DSA-44; QDay's planned precompile is ML-DSA-65. Both are
+  supported, chosen by public key length.
+- **Replay.** Grant messages are bound to the chain id and vault address, carry a nonce and a type
+  hash; an activated grant cannot be activated again; withdrawals use single-use nonces.
+- **Paid API proofs** are bound to the requester: the on-chain memo is `keccak256(secret)` and only
+  the requester received the secret. Memos are single use.
 
-```shell
-$ cast <subcommand>
-```
+## Deployments (Aevum testnet, chain 44005)
 
-### Help
+Filled in from `deployments/aevum-testnet.json` after the testnet run.
 
-```shell
-$ forge --help
-$ anvil --help
-$ cast --help
-```
+## Built during the challenge
+
+All code in this repository was written between 8 and 11 December 2026, inside the challenge
+window. Third-party code is used only as libraries; see [NOTICE](NOTICE).
+
+## License
+
+MIT, see [LICENSE](LICENSE).
