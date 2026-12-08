@@ -113,6 +113,64 @@ Contracts (`src/`):
 Agent side (`agent/`): `deploy.mjs`, `demo.mjs`, `agent.mjs` (the paying client), `paid-api.mjs`
 (the x402-style API), `lib.mjs` (chain, keys, qID loading). Dashboard: `docs/index.html`.
 
+## How it uses Aevum
+
+| Aevum piece | How this project uses it |
+|---|---|
+| Aevum testnet (chain 44005, 30M block gas) | All four contracts run there; every scenario, including each refusal, is a real transaction |
+| tUSD8 (`0x4565…3483`, 6 decimals) | The vault holds tUSD8 and pays it out under grants |
+| The planned ML-DSA-65 precompile (Phase 2) | `MLDSAPrecompileShim` answers the same call format today; `IPQVerifier` is the swap point |
+| Post-quantum accounts (roadmap) | The owner already acts only through ML-DSA signatures; any EOA can relay them |
+| Spending limits, scoped session keys | The grant is a scoped session: one agent key, one payee, a total cap, a per-payment cap, an expiry, revocable |
+| x402 payments | The paid API answers HTTP 402 with x402-style terms; the agent pays from the vault and proves it with the tx hash |
+
+### Using the verifier from your own contract
+
+```solidity
+import {IPQVerifier} from "./interfaces/IPQVerifier.sol";
+
+// keyId = keccak256(publicKey), registered once in MLDSAKeyStore and expanded with expandRow
+bool ok = IPQVerifier(keyStore).verify(keyId, message, mldsaSignature);
+```
+
+Stateless, in the format of QDay's planned precompile:
+
+```solidity
+(bool success, bytes memory out) = shim.staticcall{gas: 29_000_000}(abi.encode(publicKey, message, signature));
+bool valid = success && abi.decode(out, (bool));
+```
+
+### The paid API exchange
+
+```http
+GET /v1/forecast?city=Dubai
+
+HTTP/1.1 402 Payment Required
+{ "x402Version": 1, "error": "payment required",
+  "accepts": [{ "scheme": "qid-aevum-grant", "network": "aevum-testnet", "chainId": 44005,
+                "asset": "<tUSD8>", "payTo": "<payee>", "vault": "<vault>", "maxAmountRequired": "1000000",
+                "resource": "/v1/forecast", "memo": "keccak256(secret)", "secret": "0x…" }] }
+```
+
+The agent calls `vault.pay(grantId, 1000000, memo)`, then repeats the request with
+`X-PAYMENT: base64({"txHash": "0x…", "secret": "0x…"})`. The API reads the receipt from Aevum,
+checks the `Paid` event (vault, payee, amount, memo), marks the memo used and answers `200`.
+
+### Refusals in plain words
+
+The demo and the dashboard print these next to the contract error:
+
+| Contract error | What it means |
+|---|---|
+| `BadPQSignature` | The owner did not sign exactly this. Someone changed the grant or the signature. |
+| `ExceedsLimit` | This payment would go over what is left of the limit. |
+| `ExceedsPerPayment` | This one payment is bigger than the grant allows per payment. |
+| `GrantIsRevoked` | The owner revoked this grant. The agent cannot spend from it any more. |
+| `GrantExpired` | The grant has expired. The owner has to sign a new one. |
+| `NotGrantAgent` | Only the agent named in the grant may spend from it. |
+| `GrantExists` | This grant is already active. A signature cannot be used twice. |
+| `NonceUsed` | This withdrawal was already made. Signatures are single use. |
+
 ## On-chain ML-DSA: how, and what it costs
 
 QDay documents an ML-DSA-65 precompile for Phase 2; it is not on the testnet. So this project

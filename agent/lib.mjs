@@ -106,6 +106,22 @@ export function saveDeployments(d) {
   writeFileSync(DEPLOYMENTS, JSON.stringify(d, null, 2) + '\n');
 }
 
+/** Every refusal the vault can give, in plain words (also used by the dashboard). */
+export const PLAIN = {
+  BadPQSignature: 'The owner did not sign exactly this. Someone changed the grant or the signature.',
+  GrantExists: 'This grant is already active. A signature cannot be used twice.',
+  UnknownGrant: 'There is no such grant.',
+  NotGrantAgent: 'Only the agent named in the grant may spend from it.',
+  GrantExpired: 'The grant has expired. The owner has to sign a new one.',
+  GrantIsRevoked: 'The owner revoked this grant. The agent cannot spend from it any more.',
+  ExceedsPerPayment: 'This one payment is bigger than the grant allows per payment.',
+  ExceedsLimit: 'This payment would go over what is left of the limit.',
+  ZeroAmount: 'A payment must be more than zero.',
+  NonceUsed: 'This withdrawal was already made. Signatures are single use.',
+  TransferFailed: 'The token transfer failed, for example because the vault is empty.',
+};
+export const explain = (reason) => (reason ? PLAIN[String(reason).split('(')[0]] ?? '' : '');
+
 /**
  * Sends a contract call WITHOUT simulating first, so a call the contract refuses still lands
  * on-chain as a failed transaction anyone can inspect on the explorer. Returns the receipt and,
@@ -127,5 +143,5 @@ export async function sendRaw(wallet, { address, abi, functionName, args, gas })
   }
   const hash = await wallet.sendTransaction({ to: address, data, gas });
   const receipt = await publicClient.waitForTransactionReceipt({ hash, timeout: 180_000 });
-  return { hash, receipt, ok: receipt.status === 'success', reason };
+  return { hash, receipt, ok: receipt.status === 'success', reason, plain: explain(reason) };
 }

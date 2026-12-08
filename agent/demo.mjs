@@ -26,7 +26,8 @@ const owner = await ownerKey();
 const bar = (t) => console.log(`\n=== ${t} ${'='.repeat(Math.max(0, 70 - t.length))}`);
 const run = { startedAt: new Date().toISOString(), steps: [] };
 const record = (name, r, extra = {}) => {
-  run.steps.push({ name, tx: r.hash, ok: r.ok, reason: r.reason, gasUsed: r.receipt.gasUsed.toString(), ...extra });
+  if (!r.ok && r.plain) console.log(`  in plain words: ${r.plain}`);
+  run.steps.push({ name, tx: r.hash, ok: r.ok, reason: r.reason, plain: r.plain, gasUsed: r.receipt.gasUsed.toString(), ...extra });
   d.demo = run;
   saveDeployments(d);
 };

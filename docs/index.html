@@ -166,7 +166,7 @@ function demo() {
   const steps = d.demo?.steps ?? [];
   if (!steps.length) { $('demo').innerHTML = '<tr><td class="note">Demo not run yet.</td></tr>'; return; }
   $('demo').innerHTML = '<tr><th>step</th><th>result</th><th>gas</th><th>transaction</th></tr>' + steps.map((s) => `
-    <tr><td>${esc(s.name)}${s.reason ? `<div class="note mono">${esc(s.reason)}</div>` : ''}</td>
+    <tr><td>${esc(s.name)}${s.reason ? `<div class="note mono">${esc(s.reason)}</div>` : ''}${s.plain ? `<div class="note">${esc(s.plain)}</div>` : ''}</td>
     <td>${s.ok ? '<span class="pill ok">success</span>' : '<span class="pill no">refused by contract</span>'}</td>
     <td class="mono">${Number(s.gasUsed).toLocaleString()}</td><td class="mono">${link('tx', s.tx)}</td></tr>`).join('');
 }
