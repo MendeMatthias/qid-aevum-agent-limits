@@ -78,6 +78,27 @@ Transaction links for our run are under [Deployments](#deployments-aevum-testnet
                                              |<--------------------------------------|
 ```
 
+The same flow as a sequence:
+
+```mermaid
+sequenceDiagram
+    participant O as Owner (qID ML-DSA key)
+    participant A as AI agent (session key)
+    participant V as AgentSpendVault
+    participant K as MLDSAKeyStore
+    participant P as Paid API
+    O->>A: grant + ML-DSA signature (off-chain)
+    A->>V: activate(grant, sig)
+    V->>K: verify(ownerKeyId, grantBytes, sig)
+    K-->>V: true (FIPS 204, in Solidity)
+    A->>P: GET /v1/forecast
+    P-->>A: 402 {payTo, amount, memo}
+    A->>V: pay(grantId, amount, memo)
+    V->>P: tUSD8 transfer, Paid event
+    A->>P: GET + X-PAYMENT {txHash, secret}
+    P-->>A: 200 data (after checking Paid on-chain)
+```
+
 Contracts (`src/`):
 
 | Contract | Role |
@@ -148,6 +169,8 @@ contracts accept any standard ML-DSA-44 or ML-DSA-65 public key.
 Requirements: Foundry and Node 22 or later.
 
 ```bash
+git clone --recurse-submodules https://github.com/MendeMatthias/qid-aevum-agent-limits
+cd qid-aevum-agent-limits
 npm install
 forge build && forge test
 ```
@@ -165,6 +188,16 @@ Without a faucet, a local chain that behaves like Aevum (chain id 44005, 30M gas
 anvil --chain-id 44005 --gas-limit 30000000 --port 8601
 AEVUM_RPC=http://127.0.0.1:8601 QID_AEVUM_KEYS=/tmp/qid-aevum-keys DEPLOYMENTS_FILE=/tmp/deploy.json node agent/deploy.mjs
 ```
+
+Settings (all optional):
+
+| Variable | Default | What it does |
+|---|---|---|
+| `AEVUM_RPC` | `https://rpc-test.qday.info` | JSON-RPC endpoint |
+| `QID_AEVUM_KEYS` | `~/.config/qid-aevum` | Where the deployer, agent, payee and owner keys live (0600 files) |
+| `DEPLOYMENTS_FILE` | `deployments/aevum-testnet.json` | Where addresses and transaction hashes are recorded |
+| `QID_BUNDLE` | `~/repos/qid/dist/qid.bundle.js` | Local qID build used to derive the owner key; noble is used when it is absent |
+| `VAULT_FUND` | `4000000` (4 tUSD8) | How much tUSD8 the deploy script moves into the vault |
 
 On anvil, give the deployer ETH with `anvil_setBalance` and place a token at the tUSD8 address with
 `anvil_setCode` (the `TestUSD` contract from the tests works). If your DNS cannot resolve
@@ -185,6 +218,21 @@ On anvil, give the deployer ETH with `anvil_setBalance` and place a token at the
   hash; an activated grant cannot be activated again; withdrawals use single-use nonces.
 - **Paid API proofs** are bound to the requester: the on-chain memo is `keccak256(secret)` and only
   the requester received the secret. Memos are single use.
+
+## Where this goes next
+
+- **The real precompile.** When QDay ships its ML-DSA-65 precompile (Phase 2), a 20-line
+  `IPQVerifier` adapter replaces `MLDSAKeyStore`. Activation drops from about 5M gas to whatever
+  the precompile charges; grants, the vault and the agent do not change.
+- **Session keys and agent identity.** The agent's ECDSA session key can become an ERC-4337 session
+  key with its own spending cap, and the grant can name an ERC-8004 agent identity instead of an
+  address once that lands on Aevum.
+- **x402 everywhere.** The paid API here speaks a small x402-style protocol. The same grant check
+  fits any x402 facilitator: the facilitator asks the vault, not the agent, whether a payment is
+  allowed.
+- **Who pays for this.** Teams that run agents with real budgets: API marketplaces, data vendors,
+  agent platforms. The vault is the product; a hosted relayer that submits owner signatures and
+  watches grants is the service.
 
 ## Deployments (Aevum testnet, chain 44005)
 
