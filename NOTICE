@@ -1,0 +1,18 @@
+qid-aevum-agent-limits
+Copyright (c) 2026 Matthias Mende. MIT License.
+
+All Solidity in src/ and all scripts in agent/ and tools/ were written for this project during the
+Aevum Builder Challenge #1 window (16 Nov to 11 Dec 2026), from these public specifications:
+  - NIST FIPS 204, Module-Lattice-Based Digital Signature Standard (ML-DSA), August 2024
+  - NIST FIPS 202, SHA-3 Standard: Permutation-Based Hash and Extendable-Output Functions
+The Blob library follows the idea of SSTORE2 (Solmate, Solady); no code was copied.
+
+Third-party dependencies (used as libraries, not modified):
+  - forge-std (MIT OR Apache-2.0), https://github.com/foundry-rs/forge-std, tests only
+  - @noble/post-quantum 0.7.1 (MIT), https://github.com/paulmillr/noble-post-quantum
+      ML-DSA signing in scripts, test vectors, and the in-browser check on the dashboard
+  - @noble/hashes 2.4.0 (MIT), https://github.com/paulmillr/noble-hashes, test vectors
+  - viem 2.x (MIT), https://github.com/wevm/viem, chain access in scripts and dashboard
+Optional, not included:
+  - qID (Apache-2.0, by the same author), loaded from a local build when present to derive the
+    owner's ML-DSA-44 key. Not distributed with this repository.
