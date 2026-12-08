@@ -1,9 +1,11 @@
 // A paid HTTP API in the x402 style: an unpaid request gets HTTP 402 with payment terms, the
 // client pays on Aevum, then retries with proof of payment in the X-PAYMENT header.
-// The proof here is a transaction hash; the server checks the vault's Paid event on-chain.
+// The proof is a transaction hash plus a secret: the 402 response hands the requester a random
+// secret and asks for memo = keccak256(secret) in the on-chain payment. Only the requester knows the
+// secret, so nobody watching the chain can redeem someone else's payment. Memos are single use.
 import http from 'node:http';
 import { randomBytes } from 'node:crypto';
-import { decodeEventLog, toHex } from 'viem';
+import { decodeEventLog, toHex, keccak256 } from 'viem';
 import { publicClient, artifact, TUSD8 } from './lib.mjs';
 
 const vaultAbi = artifact('AgentSpendVault').abi;
@@ -27,34 +29,43 @@ export function startPaidApi({ vault, payTo, port = 0 }) {
 
     const proof = req.headers['x-payment'];
     if (!proof) {
-      const memo = toHex(randomBytes(32));
+      const secret = toHex(randomBytes(32));
+      const memo = keccak256(secret);
       pending.set(memo, { path: url.pathname, price: item.price });
       return send(402, {
         x402Version: 1,
         error: 'payment required',
         accepts: [{
           scheme: 'qid-aevum-grant', network: 'aevum-testnet', chainId: 44005,
-          asset: TUSD8, payTo, vault, maxAmountRequired: item.price, resource: url.pathname, memo,
+          asset: TUSD8, payTo, vault, maxAmountRequired: item.price, resource: url.pathname, memo, secret,
         }],
       });
     }
 
+    let memo;
+    let want;
     try {
-      const { txHash, memo } = JSON.parse(Buffer.from(String(proof), 'base64').toString());
-      const want = pending.get(memo);
+      const { txHash, secret } = JSON.parse(Buffer.from(String(proof), 'base64').toString());
+      memo = keccak256(secret);
+      want = pending.get(memo);
       if (!want || want.path !== url.pathname) return send(402, { error: 'unknown or used payment memo' });
+      pending.delete(memo); // claim before any await, so one payment opens one response
+      const fail = (error) => {
+        pending.set(memo, want); // give the memo back: the requester may retry with a good tx
+        return send(402, { error });
+      };
       const receipt = await publicClient.getTransactionReceipt({ hash: txHash });
-      if (receipt.status !== 'success') return send(402, { error: 'payment transaction failed' });
+      if (receipt.status !== 'success') return fail('payment transaction failed');
       const paid = receipt.logs
         .filter((l) => l.address.toLowerCase() === vault.toLowerCase())
         .map((l) => { try { return decodeEventLog({ abi: vaultAbi, ...l }); } catch { return null; } })
         .find((e) => e?.eventName === 'Paid' && e.args.memo === memo);
-      if (!paid) return send(402, { error: 'no Paid event with this memo' });
-      if (paid.args.payee.toLowerCase() !== payTo.toLowerCase()) return send(402, { error: 'paid someone else' });
-      if (paid.args.amount < want.price) return send(402, { error: 'paid too little' });
-      pending.delete(memo);
+      if (!paid) return fail('no Paid event with this memo');
+      if (paid.args.payee.toLowerCase() !== payTo.toLowerCase()) return fail('paid someone else');
+      if (paid.args.amount < want.price) return fail('paid too little');
       return send(200, item.body(url.searchParams), { 'x-payment-response': Buffer.from(JSON.stringify({ txHash })).toString('base64') });
     } catch (e) {
+      if (memo && want && !pending.has(memo)) pending.set(memo, want);
       return send(400, { error: 'bad payment proof: ' + e.message });
     }
   });

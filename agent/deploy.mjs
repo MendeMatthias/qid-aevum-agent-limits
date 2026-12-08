@@ -21,7 +21,7 @@ async function wait(hash, label) {
   const r = await publicClient.waitForTransactionReceipt({ hash, timeout: 180_000 });
   log(`  ${r.status === 'success' ? 'ok ' : 'FAIL'} ${label}  gas ${r.gasUsed}  ${txUrl(hash)}`);
   if (r.status !== 'success') throw new Error(label + ' failed');
-  d.txs[label] = { hash, gasUsed: r.gasUsed.toString() };
+  d.txs[label] = { hash, gasUsed: r.gasUsed.toString(), blockNumber: r.blockNumber.toString() };
   saveDeployments(d);
   return r;
 }

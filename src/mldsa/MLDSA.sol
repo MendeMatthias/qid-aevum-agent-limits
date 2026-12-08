@@ -104,7 +104,7 @@ library MLDSA {
     }
 
     /// @notice ML-DSA.Verify_internal(pk, M', sigma) (Algorithm 8), self-contained: expands A
-    ///         from rho with SHAKE128 during the call. Costs about 22M gas for ML-DSA-44.
+    ///         from rho with SHAKE128 during the call. About 17M gas (ML-DSA-44) or 29M (ML-DSA-65).
     function verifyInternal(Params memory p, bytes memory pk, bytes memory mPrime, bytes memory sig)
         internal
         pure

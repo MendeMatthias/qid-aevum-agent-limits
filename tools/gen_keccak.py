@@ -1,25 +1,30 @@
 #!/usr/bin/env python3
-"""Generates src/mldsa/KeccakF1600.sol: an unrolled Keccak-f[1600] permutation in Yul.
+"""Generates src/mldsa/KeccakF1600.sol: Keccak-f[1600] (FIPS 202) in Yul.
 
-State: 25 lanes, one 64-bit lane per 32-byte memory word, lane index i = x + 5*y.
+Lanes live in memory, one 64-bit lane per 32-byte word, lane i = x + 5y. Each round computes the
+theta column parities on the stack, then builds every output plane of rho+pi+chi on the stack and
+writes it to a second buffer (double buffering), so each lane is read twice and written once per
+round. 24 rounds is even, so the result ends in the caller's buffer.
 Written for this repo (MIT). Round constants and rotation offsets are from FIPS 202.
 """
+import sys
 RC = [0x0000000000000001,0x0000000000008082,0x800000000000808A,0x8000000080008000,
       0x000000000000808B,0x0000000080000001,0x8000000080008081,0x8000000000008009,
       0x000000000000008A,0x0000000000000088,0x0000000080008009,0x000000008000000A,
       0x000000008000808B,0x800000000000008B,0x8000000000008089,0x8000000000008003,
       0x8000000000008002,0x8000000000000080,0x000000000000800A,0x800000008000000A,
       0x8000000080008081,0x8000000000008080,0x0000000080000001,0x8000000080008008]
-# rotation offsets r[x][y]
 R = [[0,36,3,41,18],[1,44,10,45,2],[62,6,43,15,61],[28,55,25,21,56],[27,20,39,8,14]]
 M = "0xffffffffffffffff"
 
 def rot(v, r):
-    if r == 0:
-        return v
-    return f"and(or(shl({r}, {v}), shr({64-r}, {v})), {M})"
+    return v if r == 0 else f"and(or(shl({r}, {v}), shr({64-r}, {v})), {M})"
 
-def lane(p, i):
+def rot_dirty(v, r):
+    # bits above 63 may be set; the caller masks once when it stores the lane
+    return v if r == 0 else f"or(shl({r}, {v}), shr({64-r}, {v}))"
+
+def at(p, i):
     return f"add({p}, {32*i})" if i else p
 
 L = []
@@ -30,34 +35,34 @@ w("pragma solidity ^0.8.24;")
 w("")
 w("/// @title KeccakF1600")
 w("/// @notice Keccak-f[1600] permutation (FIPS 202) over a 25-lane state held in memory,")
-w("///         one 64-bit lane per 32-byte word. Used by the SHAKE128/SHAKE256 sponge.")
+w("///         one 64-bit lane per 32-byte word (lane i = x + 5y).")
 w("library KeccakF1600 {")
-w("    /// @param s memory pointer to 25 words (lane i = x + 5y). Permuted in place.")
+w("    /// @param s memory pointer to the 25-word state. Permuted in place.")
 w("    /// @param b memory pointer to 25 scratch words.")
 w("    function permute(uint256 s, uint256 b) internal pure {")
 w("        assembly (\"memory-safe\") {")
+w("            let src := s")
+w("            let dst := b")
 w("            for { let round := 0 } lt(round, 24) { round := add(round, 1) } {")
-# theta
+w("                let d0, d1, d2, d3, d4")
+# column parities go to dst[0..4] (overwritten later by plane 0), keeping the stack shallow
 for x in range(5):
-    w(f"                let c{x} := xor(xor(xor(xor(mload({lane('s',x)}), mload({lane('s',x+5)})), mload({lane('s',x+10)})), mload({lane('s',x+15)})), mload({lane('s',x+20)}))")
+    w(f"                mstore({at('dst',x)}, xor(xor(xor(xor(mload({at('src',x)}), mload({at('src',x+5)})), mload({at('src',x+10)})), mload({at('src',x+15)})), mload({at('src',x+20)})))")
 for x in range(5):
-    w(f"                let d{x} := xor(c{(x-1)%5}, {rot(f'c{(x+1)%5}',1)})")
-# rho + pi, fused with theta's xor: B[y][2x+3y] = rot(A[x][y]^D[x], r[x][y])
-for x in range(5):
-    for y in range(5):
-        src = x + 5*y
-        X, Y = y, (2*x + 3*y) % 5
-        dst = X + 5*Y
-        w(f"                {{ let t := xor(mload({lane('s',src)}), d{x}) mstore({lane('b',dst)}, {rot('t', R[x][y])}) }}")
-# chi
-for y in range(5):
-    for x in range(5):
-        i = x + 5*y
-        i1 = (x+1)%5 + 5*y
-        i2 = (x+2)%5 + 5*y
-        w(f"                mstore({lane('s',i)}, xor(mload({lane('b',i)}), and(xor(mload({lane('b',i1)}), {M}), mload({lane('b',i2)}))))")
-# iota: round constant table selected by switch (cheap enough vs. the rest)
-# 4 constants per 256-bit word; constant j of word k sits at bits 64*j..64*j+63
+    nxt = 'mload(' + at('dst', (x+1)%5) + ')'
+    w(f"                d{x} := xor(mload({at('dst',(x-1)%5)}), {rot(nxt,1)})")
+for Y in range(5):
+    w("                {")
+    for X in range(5):
+        x = ((Y - 3*X) * 3) % 5
+        y = X
+        assert X == y and Y == (2*x + 3*y) % 5
+        lane = at('src', x + 5*y)
+        expr = rot_dirty('xor(mload(' + lane + '), d' + str(x) + ')', R[x][y])
+        w(f"                    let b{X} := {expr}")
+    for X in range(5):
+        w(f"                    mstore({at('dst', X + 5*Y)}, and(xor(b{X}, and(not(b{(X+1)%5}), b{(X+2)%5})), {M}))")
+    w("                }")
 w("                let word")
 w("                switch shr(2, round)")
 for k in range(6):
@@ -65,9 +70,12 @@ for k in range(6):
     for j in range(4):
         v |= RC[4*k+j] << (64*j)
     w(f"                case {k} {{ word := 0x{v:064x} }}")
-w("                mstore(s, xor(mload(s), and(shr(shl(6, and(round, 3)), word), " + M + ")))")
+w(f"                mstore(dst, xor(mload(dst), and(shr(shl(6, and(round, 3)), word), {M})))")
+w("                let t := src")
+w("                src := dst")
+w("                dst := t")
 w("            }")
 w("        }")
 w("    }")
 w("}")
-open(__import__('sys').argv[1], "w").write("\n".join(L) + "\n")
+open(sys.argv[1], "w").write("\n".join(L) + "\n")

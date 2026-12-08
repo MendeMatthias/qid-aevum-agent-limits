@@ -4,234 +4,86 @@ pragma solidity ^0.8.24;
 
 /// @title KeccakF1600
 /// @notice Keccak-f[1600] permutation (FIPS 202) over a 25-lane state held in memory,
-///         one 64-bit lane per 32-byte word. Used by the SHAKE128/SHAKE256 sponge.
+///         one 64-bit lane per 32-byte word (lane i = x + 5y).
 library KeccakF1600 {
-    /// @param s memory pointer to 25 words (lane i = x + 5y). Permuted in place.
+    /// @param s memory pointer to the 25-word state. Permuted in place.
     /// @param b memory pointer to 25 scratch words.
     function permute(uint256 s, uint256 b) internal pure {
         assembly ("memory-safe") {
+            let src := s
+            let dst := b
             for { let round := 0 } lt(round, 24) { round := add(round, 1) } {
-                let c0 :=
-                    xor(
-                        xor(xor(xor(mload(s), mload(add(s, 160))), mload(add(s, 320))), mload(add(s, 480))),
-                        mload(add(s, 640))
-                    )
-                let c1 :=
-                    xor(
-                        xor(xor(xor(mload(add(s, 32)), mload(add(s, 192))), mload(add(s, 352))), mload(add(s, 512))),
-                        mload(add(s, 672))
-                    )
-                let c2 :=
-                    xor(
-                        xor(xor(xor(mload(add(s, 64)), mload(add(s, 224))), mload(add(s, 384))), mload(add(s, 544))),
-                        mload(add(s, 704))
-                    )
-                let c3 :=
-                    xor(
-                        xor(xor(xor(mload(add(s, 96)), mload(add(s, 256))), mload(add(s, 416))), mload(add(s, 576))),
-                        mload(add(s, 736))
-                    )
-                let c4 :=
-                    xor(
-                        xor(xor(xor(mload(add(s, 128)), mload(add(s, 288))), mload(add(s, 448))), mload(add(s, 608))),
-                        mload(add(s, 768))
-                    )
-                let d0 := xor(c4, and(or(shl(1, c1), shr(63, c1)), 0xffffffffffffffff))
-                let d1 := xor(c0, and(or(shl(1, c2), shr(63, c2)), 0xffffffffffffffff))
-                let d2 := xor(c1, and(or(shl(1, c3), shr(63, c3)), 0xffffffffffffffff))
-                let d3 := xor(c2, and(or(shl(1, c4), shr(63, c4)), 0xffffffffffffffff))
-                let d4 := xor(c3, and(or(shl(1, c0), shr(63, c0)), 0xffffffffffffffff))
+                let d0, d1, d2, d3, d4
+                mstore(dst, xor(xor(xor(xor(mload(src), mload(add(src, 160))), mload(add(src, 320))), mload(add(src, 480))), mload(add(src, 640))))
+                mstore(add(dst, 32), xor(xor(xor(xor(mload(add(src, 32)), mload(add(src, 192))), mload(add(src, 352))), mload(add(src, 512))), mload(add(src, 672))))
+                mstore(add(dst, 64), xor(xor(xor(xor(mload(add(src, 64)), mload(add(src, 224))), mload(add(src, 384))), mload(add(src, 544))), mload(add(src, 704))))
+                mstore(add(dst, 96), xor(xor(xor(xor(mload(add(src, 96)), mload(add(src, 256))), mload(add(src, 416))), mload(add(src, 576))), mload(add(src, 736))))
+                mstore(add(dst, 128), xor(xor(xor(xor(mload(add(src, 128)), mload(add(src, 288))), mload(add(src, 448))), mload(add(src, 608))), mload(add(src, 768))))
+                d0 := xor(mload(add(dst, 128)), and(or(shl(1, mload(add(dst, 32))), shr(63, mload(add(dst, 32)))), 0xffffffffffffffff))
+                d1 := xor(mload(dst), and(or(shl(1, mload(add(dst, 64))), shr(63, mload(add(dst, 64)))), 0xffffffffffffffff))
+                d2 := xor(mload(add(dst, 32)), and(or(shl(1, mload(add(dst, 96))), shr(63, mload(add(dst, 96)))), 0xffffffffffffffff))
+                d3 := xor(mload(add(dst, 64)), and(or(shl(1, mload(add(dst, 128))), shr(63, mload(add(dst, 128)))), 0xffffffffffffffff))
+                d4 := xor(mload(add(dst, 96)), and(or(shl(1, mload(dst)), shr(63, mload(dst))), 0xffffffffffffffff))
                 {
-                    let t := xor(mload(s), d0)
-                    mstore(b, t)
+                    let b0 := xor(mload(src), d0)
+                    let b1 := or(shl(44, xor(mload(add(src, 192)), d1)), shr(20, xor(mload(add(src, 192)), d1)))
+                    let b2 := or(shl(43, xor(mload(add(src, 384)), d2)), shr(21, xor(mload(add(src, 384)), d2)))
+                    let b3 := or(shl(21, xor(mload(add(src, 576)), d3)), shr(43, xor(mload(add(src, 576)), d3)))
+                    let b4 := or(shl(14, xor(mload(add(src, 768)), d4)), shr(50, xor(mload(add(src, 768)), d4)))
+                    mstore(dst, and(xor(b0, and(not(b1), b2)), 0xffffffffffffffff))
+                    mstore(add(dst, 32), and(xor(b1, and(not(b2), b3)), 0xffffffffffffffff))
+                    mstore(add(dst, 64), and(xor(b2, and(not(b3), b4)), 0xffffffffffffffff))
+                    mstore(add(dst, 96), and(xor(b3, and(not(b4), b0)), 0xffffffffffffffff))
+                    mstore(add(dst, 128), and(xor(b4, and(not(b0), b1)), 0xffffffffffffffff))
                 }
                 {
-                    let t := xor(mload(add(s, 160)), d0)
-                    mstore(add(b, 512), and(or(shl(36, t), shr(28, t)), 0xffffffffffffffff))
+                    let b0 := or(shl(28, xor(mload(add(src, 96)), d3)), shr(36, xor(mload(add(src, 96)), d3)))
+                    let b1 := or(shl(20, xor(mload(add(src, 288)), d4)), shr(44, xor(mload(add(src, 288)), d4)))
+                    let b2 := or(shl(3, xor(mload(add(src, 320)), d0)), shr(61, xor(mload(add(src, 320)), d0)))
+                    let b3 := or(shl(45, xor(mload(add(src, 512)), d1)), shr(19, xor(mload(add(src, 512)), d1)))
+                    let b4 := or(shl(61, xor(mload(add(src, 704)), d2)), shr(3, xor(mload(add(src, 704)), d2)))
+                    mstore(add(dst, 160), and(xor(b0, and(not(b1), b2)), 0xffffffffffffffff))
+                    mstore(add(dst, 192), and(xor(b1, and(not(b2), b3)), 0xffffffffffffffff))
+                    mstore(add(dst, 224), and(xor(b2, and(not(b3), b4)), 0xffffffffffffffff))
+                    mstore(add(dst, 256), and(xor(b3, and(not(b4), b0)), 0xffffffffffffffff))
+                    mstore(add(dst, 288), and(xor(b4, and(not(b0), b1)), 0xffffffffffffffff))
                 }
                 {
-                    let t := xor(mload(add(s, 320)), d0)
-                    mstore(add(b, 224), and(or(shl(3, t), shr(61, t)), 0xffffffffffffffff))
+                    let b0 := or(shl(1, xor(mload(add(src, 32)), d1)), shr(63, xor(mload(add(src, 32)), d1)))
+                    let b1 := or(shl(6, xor(mload(add(src, 224)), d2)), shr(58, xor(mload(add(src, 224)), d2)))
+                    let b2 := or(shl(25, xor(mload(add(src, 416)), d3)), shr(39, xor(mload(add(src, 416)), d3)))
+                    let b3 := or(shl(8, xor(mload(add(src, 608)), d4)), shr(56, xor(mload(add(src, 608)), d4)))
+                    let b4 := or(shl(18, xor(mload(add(src, 640)), d0)), shr(46, xor(mload(add(src, 640)), d0)))
+                    mstore(add(dst, 320), and(xor(b0, and(not(b1), b2)), 0xffffffffffffffff))
+                    mstore(add(dst, 352), and(xor(b1, and(not(b2), b3)), 0xffffffffffffffff))
+                    mstore(add(dst, 384), and(xor(b2, and(not(b3), b4)), 0xffffffffffffffff))
+                    mstore(add(dst, 416), and(xor(b3, and(not(b4), b0)), 0xffffffffffffffff))
+                    mstore(add(dst, 448), and(xor(b4, and(not(b0), b1)), 0xffffffffffffffff))
                 }
                 {
-                    let t := xor(mload(add(s, 480)), d0)
-                    mstore(add(b, 736), and(or(shl(41, t), shr(23, t)), 0xffffffffffffffff))
+                    let b0 := or(shl(27, xor(mload(add(src, 128)), d4)), shr(37, xor(mload(add(src, 128)), d4)))
+                    let b1 := or(shl(36, xor(mload(add(src, 160)), d0)), shr(28, xor(mload(add(src, 160)), d0)))
+                    let b2 := or(shl(10, xor(mload(add(src, 352)), d1)), shr(54, xor(mload(add(src, 352)), d1)))
+                    let b3 := or(shl(15, xor(mload(add(src, 544)), d2)), shr(49, xor(mload(add(src, 544)), d2)))
+                    let b4 := or(shl(56, xor(mload(add(src, 736)), d3)), shr(8, xor(mload(add(src, 736)), d3)))
+                    mstore(add(dst, 480), and(xor(b0, and(not(b1), b2)), 0xffffffffffffffff))
+                    mstore(add(dst, 512), and(xor(b1, and(not(b2), b3)), 0xffffffffffffffff))
+                    mstore(add(dst, 544), and(xor(b2, and(not(b3), b4)), 0xffffffffffffffff))
+                    mstore(add(dst, 576), and(xor(b3, and(not(b4), b0)), 0xffffffffffffffff))
+                    mstore(add(dst, 608), and(xor(b4, and(not(b0), b1)), 0xffffffffffffffff))
                 }
                 {
-                    let t := xor(mload(add(s, 640)), d0)
-                    mstore(add(b, 448), and(or(shl(18, t), shr(46, t)), 0xffffffffffffffff))
+                    let b0 := or(shl(62, xor(mload(add(src, 64)), d2)), shr(2, xor(mload(add(src, 64)), d2)))
+                    let b1 := or(shl(55, xor(mload(add(src, 256)), d3)), shr(9, xor(mload(add(src, 256)), d3)))
+                    let b2 := or(shl(39, xor(mload(add(src, 448)), d4)), shr(25, xor(mload(add(src, 448)), d4)))
+                    let b3 := or(shl(41, xor(mload(add(src, 480)), d0)), shr(23, xor(mload(add(src, 480)), d0)))
+                    let b4 := or(shl(2, xor(mload(add(src, 672)), d1)), shr(62, xor(mload(add(src, 672)), d1)))
+                    mstore(add(dst, 640), and(xor(b0, and(not(b1), b2)), 0xffffffffffffffff))
+                    mstore(add(dst, 672), and(xor(b1, and(not(b2), b3)), 0xffffffffffffffff))
+                    mstore(add(dst, 704), and(xor(b2, and(not(b3), b4)), 0xffffffffffffffff))
+                    mstore(add(dst, 736), and(xor(b3, and(not(b4), b0)), 0xffffffffffffffff))
+                    mstore(add(dst, 768), and(xor(b4, and(not(b0), b1)), 0xffffffffffffffff))
                 }
-                {
-                    let t := xor(mload(add(s, 32)), d1)
-                    mstore(add(b, 320), and(or(shl(1, t), shr(63, t)), 0xffffffffffffffff))
-                }
-                {
-                    let t := xor(mload(add(s, 192)), d1)
-                    mstore(add(b, 32), and(or(shl(44, t), shr(20, t)), 0xffffffffffffffff))
-                }
-                {
-                    let t := xor(mload(add(s, 352)), d1)
-                    mstore(add(b, 544), and(or(shl(10, t), shr(54, t)), 0xffffffffffffffff))
-                }
-                {
-                    let t := xor(mload(add(s, 512)), d1)
-                    mstore(add(b, 256), and(or(shl(45, t), shr(19, t)), 0xffffffffffffffff))
-                }
-                {
-                    let t := xor(mload(add(s, 672)), d1)
-                    mstore(add(b, 768), and(or(shl(2, t), shr(62, t)), 0xffffffffffffffff))
-                }
-                {
-                    let t := xor(mload(add(s, 64)), d2)
-                    mstore(add(b, 640), and(or(shl(62, t), shr(2, t)), 0xffffffffffffffff))
-                }
-                {
-                    let t := xor(mload(add(s, 224)), d2)
-                    mstore(add(b, 352), and(or(shl(6, t), shr(58, t)), 0xffffffffffffffff))
-                }
-                {
-                    let t := xor(mload(add(s, 384)), d2)
-                    mstore(add(b, 64), and(or(shl(43, t), shr(21, t)), 0xffffffffffffffff))
-                }
-                {
-                    let t := xor(mload(add(s, 544)), d2)
-                    mstore(add(b, 576), and(or(shl(15, t), shr(49, t)), 0xffffffffffffffff))
-                }
-                {
-                    let t := xor(mload(add(s, 704)), d2)
-                    mstore(add(b, 288), and(or(shl(61, t), shr(3, t)), 0xffffffffffffffff))
-                }
-                {
-                    let t := xor(mload(add(s, 96)), d3)
-                    mstore(add(b, 160), and(or(shl(28, t), shr(36, t)), 0xffffffffffffffff))
-                }
-                {
-                    let t := xor(mload(add(s, 256)), d3)
-                    mstore(add(b, 672), and(or(shl(55, t), shr(9, t)), 0xffffffffffffffff))
-                }
-                {
-                    let t := xor(mload(add(s, 416)), d3)
-                    mstore(add(b, 384), and(or(shl(25, t), shr(39, t)), 0xffffffffffffffff))
-                }
-                {
-                    let t := xor(mload(add(s, 576)), d3)
-                    mstore(add(b, 96), and(or(shl(21, t), shr(43, t)), 0xffffffffffffffff))
-                }
-                {
-                    let t := xor(mload(add(s, 736)), d3)
-                    mstore(add(b, 608), and(or(shl(56, t), shr(8, t)), 0xffffffffffffffff))
-                }
-                {
-                    let t := xor(mload(add(s, 128)), d4)
-                    mstore(add(b, 480), and(or(shl(27, t), shr(37, t)), 0xffffffffffffffff))
-                }
-                {
-                    let t := xor(mload(add(s, 288)), d4)
-                    mstore(add(b, 192), and(or(shl(20, t), shr(44, t)), 0xffffffffffffffff))
-                }
-                {
-                    let t := xor(mload(add(s, 448)), d4)
-                    mstore(add(b, 704), and(or(shl(39, t), shr(25, t)), 0xffffffffffffffff))
-                }
-                {
-                    let t := xor(mload(add(s, 608)), d4)
-                    mstore(add(b, 416), and(or(shl(8, t), shr(56, t)), 0xffffffffffffffff))
-                }
-                {
-                    let t := xor(mload(add(s, 768)), d4)
-                    mstore(add(b, 128), and(or(shl(14, t), shr(50, t)), 0xffffffffffffffff))
-                }
-                mstore(s, xor(mload(b), and(xor(mload(add(b, 32)), 0xffffffffffffffff), mload(add(b, 64)))))
-                mstore(
-                    add(s, 32),
-                    xor(mload(add(b, 32)), and(xor(mload(add(b, 64)), 0xffffffffffffffff), mload(add(b, 96))))
-                )
-                mstore(
-                    add(s, 64),
-                    xor(mload(add(b, 64)), and(xor(mload(add(b, 96)), 0xffffffffffffffff), mload(add(b, 128))))
-                )
-                mstore(add(s, 96), xor(mload(add(b, 96)), and(xor(mload(add(b, 128)), 0xffffffffffffffff), mload(b))))
-                mstore(add(s, 128), xor(mload(add(b, 128)), and(xor(mload(b), 0xffffffffffffffff), mload(add(b, 32)))))
-                mstore(
-                    add(s, 160),
-                    xor(mload(add(b, 160)), and(xor(mload(add(b, 192)), 0xffffffffffffffff), mload(add(b, 224))))
-                )
-                mstore(
-                    add(s, 192),
-                    xor(mload(add(b, 192)), and(xor(mload(add(b, 224)), 0xffffffffffffffff), mload(add(b, 256))))
-                )
-                mstore(
-                    add(s, 224),
-                    xor(mload(add(b, 224)), and(xor(mload(add(b, 256)), 0xffffffffffffffff), mload(add(b, 288))))
-                )
-                mstore(
-                    add(s, 256),
-                    xor(mload(add(b, 256)), and(xor(mload(add(b, 288)), 0xffffffffffffffff), mload(add(b, 160))))
-                )
-                mstore(
-                    add(s, 288),
-                    xor(mload(add(b, 288)), and(xor(mload(add(b, 160)), 0xffffffffffffffff), mload(add(b, 192))))
-                )
-                mstore(
-                    add(s, 320),
-                    xor(mload(add(b, 320)), and(xor(mload(add(b, 352)), 0xffffffffffffffff), mload(add(b, 384))))
-                )
-                mstore(
-                    add(s, 352),
-                    xor(mload(add(b, 352)), and(xor(mload(add(b, 384)), 0xffffffffffffffff), mload(add(b, 416))))
-                )
-                mstore(
-                    add(s, 384),
-                    xor(mload(add(b, 384)), and(xor(mload(add(b, 416)), 0xffffffffffffffff), mload(add(b, 448))))
-                )
-                mstore(
-                    add(s, 416),
-                    xor(mload(add(b, 416)), and(xor(mload(add(b, 448)), 0xffffffffffffffff), mload(add(b, 320))))
-                )
-                mstore(
-                    add(s, 448),
-                    xor(mload(add(b, 448)), and(xor(mload(add(b, 320)), 0xffffffffffffffff), mload(add(b, 352))))
-                )
-                mstore(
-                    add(s, 480),
-                    xor(mload(add(b, 480)), and(xor(mload(add(b, 512)), 0xffffffffffffffff), mload(add(b, 544))))
-                )
-                mstore(
-                    add(s, 512),
-                    xor(mload(add(b, 512)), and(xor(mload(add(b, 544)), 0xffffffffffffffff), mload(add(b, 576))))
-                )
-                mstore(
-                    add(s, 544),
-                    xor(mload(add(b, 544)), and(xor(mload(add(b, 576)), 0xffffffffffffffff), mload(add(b, 608))))
-                )
-                mstore(
-                    add(s, 576),
-                    xor(mload(add(b, 576)), and(xor(mload(add(b, 608)), 0xffffffffffffffff), mload(add(b, 480))))
-                )
-                mstore(
-                    add(s, 608),
-                    xor(mload(add(b, 608)), and(xor(mload(add(b, 480)), 0xffffffffffffffff), mload(add(b, 512))))
-                )
-                mstore(
-                    add(s, 640),
-                    xor(mload(add(b, 640)), and(xor(mload(add(b, 672)), 0xffffffffffffffff), mload(add(b, 704))))
-                )
-                mstore(
-                    add(s, 672),
-                    xor(mload(add(b, 672)), and(xor(mload(add(b, 704)), 0xffffffffffffffff), mload(add(b, 736))))
-                )
-                mstore(
-                    add(s, 704),
-                    xor(mload(add(b, 704)), and(xor(mload(add(b, 736)), 0xffffffffffffffff), mload(add(b, 768))))
-                )
-                mstore(
-                    add(s, 736),
-                    xor(mload(add(b, 736)), and(xor(mload(add(b, 768)), 0xffffffffffffffff), mload(add(b, 640))))
-                )
-                mstore(
-                    add(s, 768),
-                    xor(mload(add(b, 768)), and(xor(mload(add(b, 640)), 0xffffffffffffffff), mload(add(b, 672))))
-                )
                 let word
                 switch shr(2, round)
                 case 0 { word := 0x8000000080008000800000000000808a00000000000080820000000000000001 }
@@ -240,7 +92,10 @@ library KeccakF1600 {
                 case 3 { word := 0x80000000000080038000000000008089800000000000008b000000008000808b }
                 case 4 { word := 0x800000008000000a000000000000800a80000000000000808000000000008002 }
                 case 5 { word := 0x8000000080008008000000008000000180000000000080808000000080008081 }
-                mstore(s, xor(mload(s), and(shr(shl(6, and(round, 3)), word), 0xffffffffffffffff)))
+                mstore(dst, xor(mload(dst), and(shr(shl(6, and(round, 3)), word), 0xffffffffffffffff)))
+                let t := src
+                src := dst
+                dst := t
             }
         }
     }

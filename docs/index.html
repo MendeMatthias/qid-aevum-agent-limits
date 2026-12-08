@@ -1,0 +1,200 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>qID on Aevum: post-quantum spending limits for AI agents</title>
+<meta name="description" content="An AI agent spends a stablecoin only inside limits its owner signed with a post-quantum ML-DSA key. The signature is verified on-chain on QDay Aevum testnet.">
+<style>
+  :root {
+    --bg: #0a0e12; --bg2: #0d1319; --panel: #10161d; --border: #1e2a35; --border2: #2a3947;
+    --text: #e6edf3; --muted: #8b99a6; --faint: #5c6b78; --accent: #5eeaa0; --accent-ink: #052e1c;
+    --cyan: #67e8f9; --warn: #e8c468; --bad: #ff7b7b;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    --sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.55 var(--sans); }
+  a { color: var(--cyan); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  main { max-width: 1080px; margin: 0 auto; padding: 40px 20px 80px; }
+  header .kicker { font: 12px var(--mono); color: var(--accent); letter-spacing: .08em; text-transform: uppercase; }
+  h1 { font-size: clamp(28px, 4.4vw, 44px); line-height: 1.1; margin: 10px 0 14px; letter-spacing: -.02em; }
+  h1 em { font-style: normal; color: var(--accent); }
+  .lede { color: var(--muted); max-width: 720px; font-size: 17px; }
+  h2 { font-size: 13px; font-family: var(--mono); color: var(--muted); text-transform: uppercase; letter-spacing: .08em; margin: 44px 0 12px; }
+  .grid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }
+  .card { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 16px 18px; }
+  .card .label { font: 12px var(--mono); color: var(--faint); }
+  .card .value { font: 600 17px var(--mono); margin-top: 4px; word-break: break-all; }
+  .card .sub { color: var(--muted); font-size: 13px; margin-top: 4px; word-break: break-all; }
+  .steps { counter-reset: s; display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
+  .step { background: var(--bg2); border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px; }
+  .step b { display: block; margin-bottom: 4px; }
+  .step::before { counter-increment: s; content: counter(s); font: 600 12px var(--mono); color: var(--accent-ink); background: var(--accent); border-radius: 999px; width: 22px; height: 22px; display: inline-grid; place-items: center; margin-bottom: 8px; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th, td { text-align: left; padding: 10px 8px; border-bottom: 1px solid var(--border); vertical-align: top; }
+  th { font: 12px var(--mono); color: var(--faint); font-weight: normal; }
+  td.mono, .mono { font-family: var(--mono); font-size: 13px; }
+  .pill { font: 12px var(--mono); padding: 2px 8px; border-radius: 999px; border: 1px solid var(--border2); white-space: nowrap; }
+  .ok { color: var(--accent); border-color: #2d5e44; }
+  .no { color: var(--bad); border-color: #5e2d2d; }
+  .warn { color: var(--warn); }
+  .bar { height: 6px; background: var(--border); border-radius: 99px; overflow: hidden; margin-top: 6px; min-width: 120px; }
+  .bar > i { display: block; height: 100%; background: var(--accent); }
+  .try { display: grid; gap: 12px; grid-template-columns: 1fr; }
+  .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+  button { font: 600 14px var(--sans); background: var(--accent); color: var(--accent-ink); border: 0; border-radius: 10px; padding: 10px 16px; cursor: pointer; }
+  button.ghost { background: transparent; color: var(--text); border: 1px solid var(--border2); }
+  button:disabled { opacity: .5; cursor: progress; }
+  input[type=text] { flex: 1; min-width: 220px; background: var(--bg2); color: var(--text); border: 1px solid var(--border2); border-radius: 10px; padding: 10px 12px; font: 14px var(--mono); }
+  pre.log { background: var(--bg2); border: 1px solid var(--border); border-radius: 12px; padding: 14px; font: 13px/1.5 var(--mono); white-space: pre-wrap; word-break: break-all; min-height: 80px; margin: 0; color: var(--muted); }
+  pre.log b { color: var(--text); font-weight: 600; }
+  footer { margin-top: 56px; color: var(--faint); font-size: 13px; }
+  .note { color: var(--faint); font-size: 13px; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div class="kicker">qID x QDay Aevum testnet (chain 44005)</div>
+    <h1>Post-quantum spending limits <em>for AI agents</em></h1>
+    <p class="lede">An AI agent may spend its owner's stablecoins only inside a limit the owner signed with a post-quantum key (ML-DSA, FIPS 204, from qID). The signature is checked <b>on-chain</b>, in a Solidity ML-DSA verifier running on Aevum today. Edit the grant, forge the signature or spend past the limit, and the chain says no.</p>
+  </header>
+
+  <h2>Live on Aevum testnet</h2>
+  <div class="grid" id="cards">
+    <div class="card"><div class="label">loading</div><div class="value">...</div></div>
+  </div>
+
+  <h2>How it works</h2>
+  <div class="steps">
+    <div class="step"><b>Owner signs a grant</b>agent, payee, limit, expiry, signed with an ML-DSA-44 key derived by qID. 2,420-byte signature.</div>
+    <div class="step"><b>Chain verifies ML-DSA</b>The vault asks MLDSAKeyStore, a FIPS 204 verifier in Solidity. About 5.8M gas, once per grant.</div>
+    <div class="step"><b>Agent pays per request</b>A paid API answers HTTP 402; the agent pays from the vault under its grant (93k gas) and retries with the tx hash.</div>
+    <div class="step"><b>Limits hold</b>Over the limit, wrong payee, expired, revoked or forged: the contract refuses. A stolen agent key loses at most one grant.</div>
+  </div>
+
+  <h2>Grants</h2>
+  <div class="card" style="overflow-x:auto"><table id="grants"><tr><td class="note">loading grants from the chain...</td></tr></table></div>
+
+  <h2>Demo run (pass, over limit, forged, revoked)</h2>
+  <div class="card" style="overflow-x:auto"><table id="demo"><tr><td class="note">loading...</td></tr></table></div>
+
+  <h2>Try it: verify ML-DSA on Aevum from your browser</h2>
+  <div class="card try">
+    <p style="margin:0">Your browser makes a fresh ML-DSA-44 key, signs your text, and asks the <span class="mono">MLDSAPrecompileShim</span> contract on Aevum (an <span class="mono">eth_call</span>, so no wallet and no gas) whether the signature is valid. Then it flips one bit and asks again. The shim takes exactly the input format of QDay's planned ML-DSA precompile.</p>
+    <div class="row">
+      <input type="text" id="msg" value="pay 1 tUSD8 to the weather API" aria-label="message to sign">
+      <button id="go">Sign and verify on-chain</button>
+    </div>
+    <pre class="log" id="log">Waiting. Keys and signatures stay in this tab.</pre>
+  </div>
+
+  <footer>
+    Code (MIT): <a id="repo" href="https://github.com/MendeMatthias/qid-aevum-agent-limits">github.com/MendeMatthias/qid-aevum-agent-limits</a> ·
+    Built for the Aevum Builder Challenge #1 (QDay, DoraHacks), Dec 2026 ·
+    qID: <a href="https://qid.dev">qid.dev</a> ·
+    Testnet only: tUSD8 and tQDAY have no value.
+  </footer>
+</main>
+
+<script type="module">
+import { createPublicClient, http, parseAbi, parseAbiItem, encodeAbiParameters, decodeAbiParameters, toHex } from 'https://esm.sh/viem@2.40.3';
+
+const params = new URLSearchParams(location.search);
+const RPC = params.get('rpc') || 'https://rpc-test.qday.info';
+const EXPLORER = 'https://explorer-test.qday.info';
+const client = createPublicClient({ transport: http(RPC, { timeout: 120000 }) });
+const $ = (id) => document.getElementById(id);
+const short = (h) => h ? h.slice(0, 10) + '...' + h.slice(-6) : '';
+const usd = (v) => (Number(v) / 1e6).toFixed(2) + ' tUSD8';
+const link = (kind, h, text) => `<a href="${EXPLORER}/${kind}/${h}" target="_blank" rel="noopener">${text ?? short(h)}</a>`;
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+const vaultAbi = parseAbi([
+  'function balance() view returns (uint256)',
+  'function grants(bytes32) view returns (address agent, address payee, uint256 limit, uint256 maxPerPayment, uint256 spent, uint64 validUntil, bool revoked)',
+]);
+const grantEvt = parseAbiItem('event GrantActivated(bytes32 indexed grantId, address indexed agent, address indexed payee, uint256 limit, uint256 maxPerPayment, uint64 validUntil, bytes32 purpose)');
+
+let d;
+try { d = await (await fetch('./deployments.json', { cache: 'no-store' })).json(); }
+catch { $('cards').innerHTML = '<div class="card"><div class="value warn">no deployment yet</div></div>'; }
+
+async function cards() {
+  let bal = null;
+  try { bal = await client.readContract({ address: d.vault, abi: vaultAbi, functionName: 'balance' }); } catch {}
+  const g = d.txs?.['expandRow 0']?.gasUsed;
+  const act = d.demo?.steps?.find((s) => s.name.startsWith('activate'));
+  $('cards').innerHTML = `
+    <div class="card"><div class="label">owner key (post-quantum)</div><div class="value">ML-DSA-44</div><div class="sub">keyId ${short(d.owner?.keyId)}<br>${esc(d.owner?.keySource ?? '')}</div></div>
+    <div class="card"><div class="label">on-chain verifier</div><div class="value">${link('address', d.keyStore, 'MLDSAKeyStore')}</div><div class="sub">FIPS 204 in Solidity · one verify ${act ? Number(act.gasUsed).toLocaleString() + ' gas' : 'about 5.8M gas'}</div></div>
+    <div class="card"><div class="label">agent vault</div><div class="value">${link('address', d.vault, 'AgentSpendVault')}</div><div class="sub">holds ${bal === null ? '(RPC unreachable)' : usd(bal)} · token ${link('address', d.token, 'tUSD8')}</div></div>
+    <div class="card"><div class="label">precompile-format shim</div><div class="value">${link('address', d.shim, 'MLDSAPrecompileShim')}</div><div class="sub">abi.encode(pk, msg, sig) to abi.encode(bool)</div></div>`;
+}
+
+async function grants() {
+  let logs = [];
+  try {
+    const head = await client.getBlockNumber();
+    const from = BigInt(d.txs?.['deploy AgentSpendVault']?.blockNumber ?? 0) || (head > 200000n ? head - 200000n : 0n);
+    logs = await client.getLogs({ address: d.vault, event: grantEvt, fromBlock: from, toBlock: head });
+  } catch (e) {
+    $('grants').innerHTML = `<tr><td class="note">Could not read the chain (${esc(e.shortMessage ?? e.message)}). Add ?rpc=... to use another RPC.</td></tr>`;
+    return;
+  }
+  if (!logs.length) { $('grants').innerHTML = '<tr><td class="note">No grants yet.</td></tr>'; return; }
+  const now = Date.now() / 1000;
+  const rows = await Promise.all(logs.reverse().map(async (l) => {
+    const s = await client.readContract({ address: d.vault, abi: vaultAbi, functionName: 'grants', args: [l.args.grantId] });
+    const [agent, payee, limit, , spent, validUntil, revoked] = s;
+    const status = revoked ? '<span class="pill no">revoked</span>' : Number(validUntil) < now ? '<span class="pill warn">expired</span>' : '<span class="pill ok">active</span>';
+    const pct = limit ? Math.min(100, Number(spent * 100n / limit)) : 0;
+    return `<tr><td class="mono">${link('tx', l.transactionHash, short(l.args.grantId))}</td><td class="mono">${short(agent)}</td><td class="mono">${short(payee)}</td>
+      <td>${usd(spent)} of ${usd(limit)}<div class="bar"><i style="width:${pct}%"></i></div></td><td>${status}</td></tr>`;
+  }));
+  $('grants').innerHTML = '<tr><th>grant (activation tx)</th><th>agent</th><th>payee</th><th>spent</th><th>status</th></tr>' + rows.join('');
+}
+
+function demo() {
+  const steps = d.demo?.steps ?? [];
+  if (!steps.length) { $('demo').innerHTML = '<tr><td class="note">Demo not run yet.</td></tr>'; return; }
+  $('demo').innerHTML = '<tr><th>step</th><th>result</th><th>gas</th><th>transaction</th></tr>' + steps.map((s) => `
+    <tr><td>${esc(s.name)}${s.reason ? `<div class="note mono">${esc(s.reason)}</div>` : ''}</td>
+    <td>${s.ok ? '<span class="pill ok">success</span>' : '<span class="pill no">refused by contract</span>'}</td>
+    <td class="mono">${Number(s.gasUsed).toLocaleString()}</td><td class="mono">${link('tx', s.tx)}</td></tr>`).join('');
+}
+
+$('go').onclick = async () => {
+  const btn = $('go'); btn.disabled = true;
+  const log = (html) => { $('log').innerHTML += '\n' + html; };
+  $('log').innerHTML = '<b>Loading ML-DSA (noble post-quantum)...</b>';
+  try {
+    const { ml_dsa44 } = await import('https://esm.sh/@noble/post-quantum@0.7.1/ml-dsa.js');
+    const { publicKey, secretKey } = ml_dsa44.keygen(crypto.getRandomValues(new Uint8Array(32)));
+    const msg = new TextEncoder().encode($('msg').value);
+    const sig = ml_dsa44.sign(msg, secretKey);
+    log(`new ML-DSA-44 key: ${publicKey.length}-byte public key, ${sig.length}-byte signature`);
+    const ask = async (s) => {
+      const data = encodeAbiParameters([{ type: 'bytes' }, { type: 'bytes' }, { type: 'bytes' }], [toHex(publicKey), toHex(msg), toHex(s)]);
+      const t = performance.now();
+      const out = await client.call({ to: d.shim, data, gas: 29000000n });
+      return { valid: decodeAbiParameters([{ type: 'bool' }], out.data)[0], ms: Math.round(performance.now() - t) };
+    };
+    log('asking the contract on Aevum...');
+    const a = await ask(sig);
+    log(`<b>real signature:</b> ${a.valid ? '<span class="pill ok">valid</span>' : '<span class="pill no">invalid</span>'}  (${a.ms} ms)`);
+    const bad = sig.slice(); bad[777] ^= 1;
+    const b = await ask(bad);
+    log(`<b>one bit flipped:</b> ${b.valid ? '<span class="pill ok">valid</span>' : '<span class="pill no">invalid</span>'}  (${b.ms} ms)`);
+    log('Both answers came from Solidity running the FIPS 204 verification on Aevum testnet.');
+  } catch (e) {
+    log(`<span class="warn">failed: ${esc(e.shortMessage ?? e.message)}</span>`);
+  } finally { btn.disabled = false; }
+};
+
+if (d) { cards(); grants(); demo(); }
+</script>
+</body>
+</html>

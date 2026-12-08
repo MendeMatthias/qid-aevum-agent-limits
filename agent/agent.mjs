@@ -25,7 +25,7 @@ export class SpendingAgent {
     });
     this.log(`  vault.pay -> ${payment.ok ? 'paid' : 'REFUSED by the contract: ' + payment.reason}  ${txUrl(payment.hash)}`);
     if (!payment.ok) return { status: 402, body: { error: payment.reason }, payment };
-    const proof = Buffer.from(JSON.stringify({ txHash: payment.hash, memo: terms.memo })).toString('base64');
+    const proof = Buffer.from(JSON.stringify({ txHash: payment.hash, secret: terms.secret })).toString('base64');
     const second = await fetch(url, { headers: { 'x-payment': proof } });
     return { status: second.status, body: await second.json(), payment };
   }
