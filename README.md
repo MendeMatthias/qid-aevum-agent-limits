@@ -6,6 +6,7 @@ on QDay Aevum testnet**. Edit the grant, forge the signature or spend past the l
 chain refuses.
 
 - Live dashboard and in-browser check: **https://mendematthias.github.io/qid-aevum-agent-limits/**
+- Demo video (2.5 min, the live testnet run): **https://mendematthias.github.io/qid-aevum-agent-limits/demo.mp4**
 - Contracts on Aevum testnet (chain 44005): see [Deployments](#deployments-aevum-testnet-chain-44005)
 - Built for the Aevum Builder Challenge #1 (QDay, DoraHacks), 16 Nov to 11 Dec 2026
 
